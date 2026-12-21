@@ -1,0 +1,36 @@
+SHIELDX - INDEPENDENT ACCURACY CHECK
+============================================================
+Test flows                       : 565,576
+Same feature list as training    : True
+Same train/test split reproduced : True
+
+Accuracy                         : 0.9965  (99.65%)
+F1 macro (every class equal)     : 0.8639
+F1 weighted                      : 0.9973
+
+Baseline: always answer BENIGN   : 0.8032  (80.32%)
+Attack flows caught (any attack) : 99.95%
+Normal flows wrongly flagged     : 0.380%
+
+Per-class report:
+                            precision    recall  f1-score   support
+
+                    BENIGN     0.9999    0.9962    0.9980    454265
+                       Bot     0.2270    0.9898    0.3693       391
+                      DDoS     0.9998    0.9995    0.9997     25605
+             DoS GoldenEye     0.9966    0.9937    0.9951      2059
+                  DoS Hulk     0.9957    0.9997    0.9977     46025
+          DoS Slowhttptest     0.9909    0.9918    0.9914      1100
+             DoS slowloris     0.9957    0.9983    0.9970      1159
+             FTP - Patator     0.9994    0.9994    0.9994      1587
+                Heartbleed     1.0000    1.0000    1.0000         2
+              Infiltration     1.0000    0.5714    0.7273         7
+                  PortScan     0.9939    0.9996    0.9967     31761
+             SSH - Patator     1.0000    1.0000    1.0000      1180
+  Web Attack - Brute Force     0.7930    0.6744    0.7289       301
+Web Attack - Sql Injection     1.0000    0.5000    0.6667         4
+          Web Attack - XSS     0.4171    0.6000    0.4921       130
+
+                  accuracy                         0.9965    565576
+                 macro avg     0.8939    0.8876    0.8639    565576
+              weighted avg     0.9984    0.9965    0.9973    565576
