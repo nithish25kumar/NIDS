@@ -4,6 +4,13 @@
 
 Built as a final-year project, ShieldX combines a trained **Random Forest classifier** (on the real-world **CICIDS2017** dataset, 2.8M+ labeled network flows) with a lightweight signature engine, wrapped in a clean, modern monitoring UI.
 
+The model uses only features that can be computed from live packets, so the same
+classifier works on captured traffic and on a CSV replay. On held-out CICIDS2017
+flows it catches **98% of attacks at a 0.9% false-alarm rate**; evaluated on a
+**different** network it has never seen (CSE-CIC-IDS2018, 16M flows) recall drops
+to 14%, which is the honest measure of how far it generalises. Full numbers and
+how to reproduce them: [`ml_training/reports/RESULTS.md`](ml_training/reports/RESULTS.md).
+
 ---
 
 🧑‍💻 Developed By
@@ -24,7 +31,8 @@ Final Year Project — Network Security / Machine Learning
 * 🔍 **Alert history & filtering** — browse past detections, filter by severity
 * 🔐 **JWT-based authentication** — secured API access
 * 🚦 **Signature-based rules** — catches obvious patterns (port scans, SYN floods) alongside the ML model
-* 📈 **Full evaluation pipeline** — precision/recall/F1, confusion matrices, and feature importance included
+* 🧠 **Explainable alerts** — each ML alert lists the flow features that drove it, shown in the app
+* 📈 **Honest evaluation** — scored on held-out CICIDS2017 and on an unseen dataset (CSE-CIC-IDS2018), with a reproducible pipeline
 
 ## 🔧 Tech Stack
 
@@ -64,12 +72,14 @@ flutter pub get
 flutter run
 ```
 
-**Default login:** `admin` / `changeme123`
+**Default login:** `admin` / `changeme123` (override with the `IDS_PASSWORD` environment variable)
 
 ---
 
 ## ⚠️ Known Limitations
 
-* Live packet capture requires root access and a real network interface — use **replay mode** when demoing on an emulator
-* Rare attack classes (e.g. Heartbleed, Infiltration) have very few training samples in CICIDS2017, which limits per-class recall despite high overall accuracy
-* Single hardcoded demo account — not intended for production use as-is
+* **Generalisation.** Recall is 98% on the network it trained on but 14% on an unseen one (see RESULTS.md). The model recognises attacks as they looked in CICIDS2017, not attacks in general. This is the honest limitation to discuss, not hide.
+* Live packet capture requires root and a real interface — use **replay mode** or `ml_training/lab_demo.sh` to demo without one.
+* Rare classes (Heartbleed, Infiltration) have very few training samples, which limits their recall.
+* Live capture rebuilds flow features from scratch (`backend/capture/flow_features.py`); they approximate CICFlowMeter but are not identical.
+* Single demo account, meant for a project demo, not production.

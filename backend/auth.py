@@ -10,10 +10,10 @@ import config
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
 
-# Single demo account for the project. Password is "changeme123".
+# Single demo account for the project. Set IDS_PASSWORD to change its password.
 # Replace with a real users table + registration flow if you want to extend this.
 _DEMO_USERS = {
-    config.DEMO_USERNAME: pwd_context.hash("changeme123"),
+    config.DEMO_USERNAME: pwd_context.hash(config.DEMO_PASSWORD),
 }
 
 
@@ -32,17 +32,19 @@ def create_access_token(username: str) -> str:
     return jwt.encode(payload, config.SECRET_KEY, algorithm=config.ALGORITHM)
 
 
-def get_current_user(token: str = Depends(oauth2_scheme)) -> str:
-    credentials_exception = HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Could not validate credentials",
-        headers={"WWW-Authenticate": "Bearer"},
-    )
+def username_from_token(token: str) -> str | None:
     try:
-        payload = jwt.decode(token, config.SECRET_KEY, algorithms=[config.ALGORITHM])
-        username: str = payload.get("sub")
-        if username is None:
-            raise credentials_exception
-        return username
+        return jwt.decode(token, config.SECRET_KEY, algorithms=[config.ALGORITHM]).get("sub")
     except JWTError:
-        raise credentials_exception
+        return None
+
+
+def get_current_user(token: str = Depends(oauth2_scheme)) -> str:
+    username = username_from_token(token)
+    if username is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Could not validate credentials",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return username

@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main, live-detection]
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        working-directory: backend
+        run: |
+          pip install -r requirements.txt
+          pip install pytest ruff
+      - name: Lint
+        working-directory: backend
+        run: ruff check .
+      - name: Test
+        working-directory: backend
+        run: pytest -q
+
+  app:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          # Pin to the version the project targets (pubspec: Flutter >= 3.29).
+          # Later channels deprecate package:flutter/material.dart itself,
+          # which would turn harmless info lints into analyze failures.
+          flutter-version: "3.29.0"
+          channel: stable
+      - run: flutter pub get
+      # Real errors fail the build; style infos (print, withOpacity) do not.
+      - run: flutter analyze --no-fatal-infos
+      - run: flutter test

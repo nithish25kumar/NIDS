@@ -17,7 +17,7 @@ class NetworkIdsApp extends StatelessWidget {
     return ChangeNotifierProvider(
       create: (_) => IdsState(),
       child: MaterialApp(
-        title: 'ScreenX',
+        title: 'ShieldX',
         debugShowCheckedModeBanner: false,
         theme: ThemeData(
           colorSchemeSeed: Colors.indigo,

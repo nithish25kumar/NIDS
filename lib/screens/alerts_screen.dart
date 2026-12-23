@@ -355,6 +355,17 @@ class _AlertsScreenState extends State<AlertsScreen> {
                 ),
               ),
             ],
+            if (alert.reasons.isNotEmpty) ...[
+              const SizedBox(height: 20),
+              Text('Why This Fired', style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 4),
+              Text(
+                'Signals that most pushed the model towards this classification.',
+                style: theme.textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
+              ),
+              const SizedBox(height: 10),
+              ...alert.reasons.map((r) => _ReasonBar(reason: r, color: sevColor)),
+            ],
             const SizedBox(height: 24),
           ],
         ),
@@ -448,6 +459,58 @@ class _FilterChip extends StatelessWidget {
       labelStyle: TextStyle(
         color: selected ? activeColor : theme.colorScheme.onSurface,
         fontWeight: selected ? FontWeight.bold : FontWeight.w500,
+      ),
+    );
+  }
+}
+
+class _ReasonBar extends StatelessWidget {
+  final AlertReason reason;
+  final Color color;
+
+  const _ReasonBar({required this.reason, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final fraction = reason.contribution.clamp(0.0, 1.0);
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  reason.label,
+                  style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+                ),
+              ),
+              Text(
+                '${(reason.contribution * 100).toStringAsFixed(0)}%',
+                style: theme.textTheme.bodySmall?.copyWith(color: color, fontWeight: FontWeight.bold),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(3),
+            child: LinearProgressIndicator(
+              value: fraction,
+              minHeight: 6,
+              backgroundColor: colorScheme.surfaceContainerHighest,
+              valueColor: AlwaysStoppedAnimation(color),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'This flow: ${reason.format(reason.value)}   ·   typical safe traffic: ${reason.format(reason.typicalBenign)}',
+            style: theme.textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
+          ),
+        ],
       ),
     );
   }

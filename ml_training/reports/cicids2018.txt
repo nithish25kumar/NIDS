@@ -1,0 +1,23 @@
+CSE-CIC-IDS2018, never used in training
+=======================================
+Flows tested                    16,137,169
+Accuracy                        83.33%
+  always answering BENIGN       82.98%
+Macro F1 (classes count equally) 0.193
+Attack flows caught             14.44%
+Benign flows wrongly flagged    0.045%
+Alerts that are real attacks    98.52%
+
+class                  flows precision recall     f1  flagged as any attack
+BENIGN            13,390,235     0.851  1.000  0.919   0.000
+Bot                  286,191     0.238  0.000  0.000   0.000
+DDoS               1,263,933     0.964  0.029  0.056   0.029
+DoS GoldenEye         41,508     0.977  0.237  0.382   0.238
+DoS Hulk             461,912     0.936  0.018  0.035   0.019
+DoS Slowhttptest     139,890     0.000  0.000  0.000   1.000
+DoS slowloris         10,990     0.689  0.778  0.731   0.778
+FTP-Patator          193,354     0.000  0.000  0.000   1.000
+Infiltration         160,639     0.000  0.000  0.000   0.001
+PortScan                   0     0.000      -  0.000       -
+SSH-Patator          187,589     0.000  0.000  0.000   0.001
+Web Attack               928         -  0.000  0.000   0.000

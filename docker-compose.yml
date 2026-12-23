@@ -1,0 +1,26 @@
+# Runs the ShieldX backend. The trained model and the alert database are kept
+# on the host so they survive restarts.
+#
+#   1. python ml_training/train_model.py   (writes backend/models/)
+#   2. docker compose up --build
+#   3. point the Flutter app at http://<this-host>:8000
+services:
+  backend:
+    build: ./backend
+    ports:
+      - "8000:8000"
+    environment:
+      # Change these before exposing the service anywhere real.
+      IDS_SECRET_KEY: "change-me"
+      IDS_PASSWORD: "changeme123"
+      IDS_DB_PATH: "/data/ids.db"
+    volumes:
+      - ./backend/models:/app/models:ro
+      - ids-data:/data
+    # Live packet capture needs the host network and NET_RAW. Comment these out
+    # for replay-only demos.
+    # network_mode: host
+    # cap_add: ["NET_RAW", "NET_ADMIN"]
+
+volumes:
+  ids-data:
