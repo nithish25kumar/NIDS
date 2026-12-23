@@ -1,52 +1,52 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+
+import '../theme.dart';
+import 'panel.dart';
 
 class StatCard extends StatelessWidget {
   final String label;
-  final String value;
-  final Color color;
+  final int value;
   final IconData icon;
+  final Color iconColor;
 
   const StatCard({
     super.key,
     required this.label,
     required this.value,
-    required this.color,
     required this.icon,
+    required this.iconColor,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: color.withOpacity(0.1),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: color.withOpacity(0.25),
-        ),
-      ),
+    final theme = Theme.of(context);
+    return Panel(
+      padding: const EdgeInsets.all(14),
       child: Column(
-        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: color),
-
-          const SizedBox(height: 6),
-
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 24,
-              fontWeight: FontWeight.bold,
-              color: color,
-            ),
+          Row(
+            children: [
+              Icon(icon, size: 16, color: iconColor),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall,
+                ),
+              ),
+            ],
           ),
-
-          const SizedBox(height: 2),
-
-          Text(
-            label,
-            style: Theme.of(context).textTheme.bodyMedium,
+          const SizedBox(height: 6),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              NumberFormat.decimalPattern().format(value),
+              style: theme.textTheme.headlineSmall?.merge(kMono).copyWith(fontWeight: FontWeight.w500),
+            ),
           ),
         ],
       ),

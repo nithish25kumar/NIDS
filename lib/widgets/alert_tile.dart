@@ -2,27 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../models/alert.dart';
+import '../theme.dart';
 
-Color severityColor(Severity s) {
-  switch (s) {
-    case Severity.critical:
-      return const Color(0xFFE53935);
-    case Severity.warning:
-      return const Color(0xFFFB8C00);
-    case Severity.info:
-      return const Color(0xFF43A047);
-  }
-}
-
-IconData severityIcon(Severity s) {
-  switch (s) {
-    case Severity.critical:
-      return Icons.gpp_bad;
-    case Severity.warning:
-      return Icons.warning_amber_rounded;
-    case Severity.info:
-      return Icons.check_circle_outline;
-  }
+/// Time for alerts from today, date and time for older ones.
+String alertTime(DateTime timestamp, {DateTime? now}) {
+  final t = timestamp.toLocal();
+  final n = (now ?? DateTime.now()).toLocal();
+  final today = t.year == n.year && t.month == n.month && t.day == n.day;
+  return DateFormat(today ? 'HH:mm:ss' : 'd MMM HH:mm').format(t);
 }
 
 class AlertTile extends StatelessWidget {
@@ -33,36 +20,59 @@ class AlertTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = severityColor(alert.severity);
-    final timeStr = DateFormat('HH:mm:ss').format(alert.timestamp.toLocal());
+    final theme = Theme.of(context);
+    final color = severityColor(context, alert.severity);
+    final port = alert.destinationPort != null ? ':${alert.destinationPort}' : '';
 
-    return ListTile(
+    return InkWell(
       onTap: onTap,
-      leading: CircleAvatar(
-        backgroundColor: color.withOpacity(0.15),
-        child: Icon(severityIcon(alert.severity), color: color, size: 20),
-      ),
-      title: Text(
-        alert.ruleOrLabel,
-        style: const TextStyle(fontWeight: FontWeight.w600),
-      ),
-      subtitle: Text(
-        '${alert.sourceIp}${alert.sourcePort != null ? ':${alert.sourcePort}' : ''}  →  '
-        '${alert.destinationIp}${alert.destinationPort != null ? ':${alert.destinationPort}' : ''}',
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
-      trailing: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          Text(timeStr, style: Theme.of(context).textTheme.bodySmall),
-          if (alert.confidence != null)
-            Text(
-              '${(alert.confidence! * 100).toStringAsFixed(0)}%',
-              style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w600),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Row(
+          children: [
+            Icon(
+              severityIcon(alert.severity),
+              color: color,
+              size: 22,
+              semanticLabel: severityLabel(alert.severity),
             ),
-        ],
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    alert.ruleOrLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleSmall,
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    '${alert.sourceIp} → ${alert.destinationIp}$port',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.merge(kMono),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(alertTime(alert.timestamp), style: theme.textTheme.bodySmall?.merge(kMono)),
+                const SizedBox(height: 3),
+                Text(
+                  alert.confidence != null
+                      ? '${(alert.confidence! * 100).toStringAsFixed(0)}% sure'
+                      : 'Rule match',
+                  style: theme.textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
