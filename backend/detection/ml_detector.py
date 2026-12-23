@@ -1,71 +1,61 @@
 """
 ml_detector.py
 ===============
-Loads the artifacts produced by ml_training/train_model.py and runs
-inference on flow feature dicts produced by capture/flow_aggregator.py.
-
-Since the live aggregator only computes a subset of the 78 CICIDS2017
-features, missing columns are zero-filled at inference time. This is a
-reasonable approximation for a student project — document it as a known
-limitation in your report rather than pretending it's not there.
+Loads the model written by ml_training/train_model.py and classifies flows
+described by the features in capture/flow_features.py.
 """
 
-import json
 import os
 
 import joblib
 import numpy as np
 
 import config
+from capture.flow_features import FEATURES
+from detection.explain import explain
+
+BENIGN = "BENIGN"
 
 
 class MLDetector:
-    def __init__(self, models_dir: str = None):
-        models_dir = models_dir or config.MODELS_DIR
-        model_path = os.path.join(models_dir, "ids_model.pkl")
-        scaler_path = os.path.join(models_dir, "scaler.pkl")
-        encoder_path = os.path.join(models_dir, "label_encoder.pkl")
-        columns_path = os.path.join(models_dir, "feature_columns.json")
-
-        missing = [p for p in [model_path, scaler_path, encoder_path, columns_path] if not os.path.exists(p)]
-        if missing:
-            self.ready = False
-            self._missing = missing
-            return
-
-        self.model = joblib.load(model_path)
-        self.scaler = joblib.load(scaler_path)
-        self.label_encoder = joblib.load(encoder_path)
-        with open(columns_path) as f:
-            self.feature_columns = json.load(f)
-        self.ready = True
-
-        # Whatever class label string means "no attack" in your training data
-        self.benign_labels = {"BENIGN", "Benign", "benign"}
-
-    def predict(self, flow_features: dict):
-        """
-        flow_features: dict produced by FlowAggregator._compute_features
-        (may contain a "_meta" key which is ignored here).
-        Returns (label: str, confidence: float, is_attack: bool) or None if
-        the model isn't loaded yet.
-        """
+    def __init__(self, model_path: str = None):
+        model_path = model_path or config.MODEL_PATH
+        self.ready = os.path.exists(model_path)
         if not self.ready:
-            return None
+            return
+        bundle = joblib.load(model_path)
+        if bundle["features"] != FEATURES:
+            raise ValueError("The model was trained on different features. Run ml_training/train_model.py.")
+        self.model = bundle["model"]
+        self.classes = self.model.classes_
+        self.benign_medians = bundle["benign_medians"]
+        self._thresholds = np.array([bundle["thresholds"][c] for c in self.classes])
+        self._benign = list(self.classes).index(BENIGN)
 
-        row = []
-        for col in self.feature_columns:
-            row.append(flow_features.get(col, 0.0))
-        X = np.array(row, dtype=float).reshape(1, -1)
-        # Same cleanup applied during training: replace inf/-inf/NaN (can occur
-        # from divide-by-zero on zero-duration flows) so the scaler doesn't choke.
-        X = np.nan_to_num(X, nan=0.0, posinf=0.0, neginf=0.0)
-        X_scaled = self.scaler.transform(X)
+    def classify(self, X: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """
+        Class index and confidence for each row (columns = FEATURES). An attack
+        less certain than its threshold is reported as benign.
+        """
+        proba = self.model.predict_proba(np.asarray(X, dtype=np.float32))
+        best = proba.argmax(axis=1)
+        unsure = proba[np.arange(len(proba)), best] < self._thresholds[best]
+        best[unsure] = self._benign
+        return best, proba[np.arange(len(proba)), best]
 
-        proba = self.model.predict_proba(X_scaled)[0]
-        pred_idx = int(np.argmax(proba))
-        label = self.label_encoder.inverse_transform([pred_idx])[0]
-        confidence = float(proba[pred_idx])
-        is_attack = label not in self.benign_labels
-
-        return label, confidence, is_attack
+    def predict_batch(self, flows: list[dict]) -> list[dict]:
+        """One {"label", "confidence", "is_attack", "reasons"} per flow."""
+        if not self.ready or not flows:
+            return []
+        X = np.array([[flow[name] for name in FEATURES] for flow in flows], dtype=np.float32)
+        results = []
+        for x, index, confidence in zip(X, *self.classify(X), strict=True):
+            is_attack = bool(index != self._benign)
+            results.append({
+                "label": str(self.classes[index]),
+                "confidence": float(confidence),
+                "is_attack": is_attack,
+                "reasons": explain(self.model, FEATURES, x, index, self.benign_medians)
+                if is_attack else [],
+            })
+        return results

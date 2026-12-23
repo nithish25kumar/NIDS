@@ -6,29 +6,24 @@ Entry point for the Network IDS backend.
 Run with:
     uvicorn main:app --reload --host 0.0.0.0 --port 8000
 
-Live packet capture (--mode live in /api/monitor/start) requires root:
+Live packet capture (mode=live in /api/monitor/start) requires root:
     sudo -E $(which uvicorn) main:app --host 0.0.0.0 --port 8000
 """
 
 import asyncio
-import threading
-import time
-from typing import Optional
+import os
 
-from fastapi import FastAPI, Depends, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import OAuth2PasswordRequestForm
-from sqlalchemy.orm import Session
 from sqlalchemy import desc
+from sqlalchemy.orm import Session
 
 import auth
-import config
-from db.database import init_db, get_db, Alert
 from api.websocket_manager import manager
+from db.database import Alert, get_db, init_db
 from detection.engine import DetectionEngine
-from capture.sniffer import LiveSniffer
-from capture.flow_aggregator import FlowAggregator
-from capture.replay import replay_csv
+from monitor import Monitor
 
 app = FastAPI(title="Network IDS API")
 
@@ -43,11 +38,7 @@ app.add_middleware(
 init_db()
 
 engine = DetectionEngine(on_alert=lambda alert: manager.broadcast({"type": "alert", "data": alert}))
-aggregator = FlowAggregator()
-
-_monitor_thread: Optional[threading.Thread] = None
-_monitor_stop_flag = threading.Event()
-_monitor_mode = {"active": False, "mode": None}
+monitor = Monitor(engine)
 
 
 @app.on_event("startup")
@@ -70,7 +61,7 @@ def login(form_data: OAuth2PasswordRequestForm = Depends()):
 @app.get("/api/alerts")
 def get_alerts(
     limit: int = 100,
-    severity: Optional[str] = None,
+    severity: str | None = None,
     db: Session = Depends(get_db),
     user: str = Depends(auth.get_current_user),
 ):
@@ -78,23 +69,7 @@ def get_alerts(
     if severity:
         query = query.filter(Alert.severity == severity)
     rows = query.limit(limit).all()
-    return [
-        {
-            "id": r.id,
-            "timestamp": r.timestamp.isoformat() + "Z",
-            "source_ip": r.source_ip,
-            "destination_ip": r.destination_ip,
-            "source_port": r.source_port,
-            "destination_port": r.destination_port,
-            "protocol": r.protocol,
-            "detection_type": r.detection_type,
-            "rule_or_label": r.rule_or_label,
-            "severity": r.severity,
-            "confidence": r.confidence,
-            "description": r.description,
-        }
-        for r in rows
-    ]
+    return [r.to_dict() for r in rows]
 
 
 @app.get("/api/stats")
@@ -106,92 +81,45 @@ def get_stats(db: Session = Depends(get_db), user: str = Depends(auth.get_curren
         "total_alerts": total,
         "critical": critical,
         "warning": warning,
-        "monitoring_active": _monitor_mode["active"],
-        "monitoring_mode": _monitor_mode["mode"],
+        "monitoring_active": monitor.active,
+        "monitoring_mode": monitor.mode,
+        "monitoring_error": monitor.error,
         "ml_model_loaded": engine.ml.ready,
     }
 
 
 # ---------------- Monitoring control ----------------
 
-def _packet_callback(pkt_meta: dict):
-    engine.process_packet(pkt_meta)
-    aggregator.add_packet(pkt_meta)
-
-
-def _live_capture_loop(interface: Optional[str]):
-    sniffer = LiveSniffer(on_packet=_packet_callback, interface=interface)
-
-    def flow_flusher():
-        while not _monitor_stop_flag.is_set():
-            time.sleep(config.FLOW_WINDOW_SECONDS)
-            for flow in aggregator.flush_expired():
-                meta = flow.pop("_meta")
-                engine.process_flow_features(flow, meta)
-
-    flusher_thread = threading.Thread(target=flow_flusher, daemon=True)
-    flusher_thread.start()
-    sniffer.start()  # blocks until sniffer.stop() is called
-
-
-def _run_and_reset_on_exit(target, args):
-    """
-    Runs a monitoring target (live capture or replay) in the background
-    thread and guarantees _monitor_mode['active'] is reset to False when it
-    finishes or crashes — so a dead thread never leaves the API stuck
-    reporting "Monitoring already active".
-    """
-    try:
-        target(*args)
-    except Exception as e:
-        print(f"[monitor] background thread stopped with error: {e}")
-    finally:
-        _monitor_mode["active"] = False
-
-
 @app.post("/api/monitor/start")
-def start_monitor(mode: str = "live", csv_path: Optional[str] = None, speed: float = 15.0,
-                   user: str = Depends(auth.get_current_user)):
-    global _monitor_thread
-    if _monitor_mode["active"]:
-        raise HTTPException(status_code=400, detail="Monitoring already active")
-
-    _monitor_stop_flag.clear()
-    _monitor_mode["active"] = True
-    _monitor_mode["mode"] = mode
-
-    if mode == "live":
-        _monitor_thread = threading.Thread(
-            target=_run_and_reset_on_exit,
-            args=(_live_capture_loop, (config.CAPTURE_INTERFACE,)),
-            daemon=True,
-        )
-    elif mode == "replay":
-        if not csv_path:
-            raise HTTPException(status_code=400, detail="csv_path required for replay mode")
-        _monitor_thread = threading.Thread(
-            target=_run_and_reset_on_exit,
-            args=(replay_csv, (csv_path, speed, None, engine)),
-            daemon=True,
-        )
-    else:
+def start_monitor(mode: str = "live", csv_path: str | None = None, speed: float = 15.0,
+                  user: str = Depends(auth.get_current_user)):
+    if mode not in ("live", "replay"):
         raise HTTPException(status_code=400, detail="mode must be 'live' or 'replay'")
-
-    _monitor_thread.start()
+    if mode == "replay" and not (csv_path and os.path.isfile(csv_path)):
+        raise HTTPException(status_code=400, detail="replay mode needs csv_path, an existing CSV file")
+    try:
+        if mode == "live":
+            monitor.start_live()
+        else:
+            monitor.start_replay(csv_path, speed)
+    except RuntimeError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
     return {"status": "started", "mode": mode}
 
 
 @app.post("/api/monitor/stop")
 def stop_monitor(user: str = Depends(auth.get_current_user)):
-    _monitor_stop_flag.set()
-    _monitor_mode["active"] = False
+    monitor.stop()
     return {"status": "stopped"}
 
 
 # ---------------- WebSocket ----------------
 
 @app.websocket("/ws/alerts")
-async def websocket_alerts(ws: WebSocket):
+async def websocket_alerts(ws: WebSocket, token: str = ""):
+    if auth.username_from_token(token) is None:
+        await ws.close(code=1008)
+        return
     await manager.connect(ws)
     try:
         while True:
