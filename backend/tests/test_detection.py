@@ -27,6 +27,13 @@ def test_quiet_traffic_is_silent():
     assert alerts == []
 
 
+def test_flows_are_skipped_without_a_trained_model():
+    from detection.engine import DetectionEngine
+    engine = DetectionEngine()
+    engine.ml.model = None
+    assert engine.process_flows([{"_meta": {}}], now=0.0) == []
+
+
 @pytest.mark.skipif(
     not os.path.exists(os.path.join(os.path.dirname(__file__), "..", "models", "shieldx_model.joblib")),
     reason="model not trained; run ml_training/train_model.py")
