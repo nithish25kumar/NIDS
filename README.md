@@ -1,85 +1,131 @@
-# 🛡️ ShieldX – ML-Powered Network Intrusion Detection System
+# ShieldX: ML-powered network intrusion detection
 
-**ShieldX** is a real-time Network Intrusion Detection System (IDS) with a **Flutter** mobile dashboard and a **FastAPI + Machine Learning** backend. It captures and classifies network traffic on the fly, flagging malicious activity — DDoS, port scans, brute force, web attacks, and more — and streams live alerts straight to your phone.
+[![CI](https://github.com/nithish25kumar/network-intrusion-detection-system-ShieldX-/actions/workflows/ci.yml/badge.svg)](https://github.com/nithish25kumar/network-intrusion-detection-system-ShieldX-/actions/workflows/ci.yml)
 
-Built as a final-year project, ShieldX combines a trained **Random Forest classifier** (on the real-world **CICIDS2017** dataset, 2.8M+ labeled network flows) with a lightweight signature engine, wrapped in a clean, modern monitoring UI.
+ShieldX watches network traffic, classifies each flow with a Random Forest, and sends alerts to a Flutter app in real time. Every ML alert comes with the reasons it fired.
 
-The model uses only features that can be computed from live packets, so the same
-classifier works on captured traffic and on a CSV replay. On held-out CICIDS2017
-flows it catches **98% of attacks at a 0.9% false-alarm rate**; evaluated on a
-**different** network it has never seen (CSE-CIC-IDS2018, 16M flows) recall drops
-to 14%, which is the honest measure of how far it generalises. Full numbers and
-how to reproduce them: [`ml_training/reports/RESULTS.md`](ml_training/reports/RESULTS.md).
+**[Watch the demo video](https://drive.google.com/file/d/1-b_L0dHKlANm0LCIQKp_zXSs9TVyVVrB/view)**
 
----
+<p>
+  <img src="docs/screenshots/dashboard.png" width="31%" alt="Dashboard with alert totals, alerts over time and attack types">
+  <img src="docs/screenshots/alerts.png" width="31%" alt="Alert list with search and severity filters">
+  <img src="docs/screenshots/alert-detail.png" width="31%" alt="Alert detail showing why the alert fired">
+</p>
 
-🧑‍💻 Developed By
+*Screenshots use sample alerts.*
 
-**Nithish Kumar K**
-Final Year Project — Network Security / Machine Learning
-📧 [your email here]
-🔗 [your LinkedIn here]
+## Features
 
----
+- **Live detection.** Captures packets with Scapy, rebuilds flows and classifies them as they happen.
+- **12 attack types.** Bot, DDoS, DoS GoldenEye, DoS Hulk, DoS Slowhttptest, DoS slowloris, FTP-Patator, SSH-Patator, Heartbleed, Infiltration, PortScan and Web Attack.
+- **Signature rules.** Catch port scans and SYN floods alongside the model, even before a model is trained.
+- **Explained alerts.** Each ML alert lists the flow features that contributed most, next to their typical value in safe traffic.
+- **Dashboard.** Sensor status, alert totals, alerts over time, attack types and top sources, in light and dark themes.
+- **Alert history.** Search by IP, attack or protocol, and filter by severity.
+- **Replay mode.** Plays back a CICIDS2017 file, for a repeatable demo without root access.
 
-## 🚀 Features
+## Results
 
-* 🤖 **ML-based flow classification** — Random Forest trained on CICIDS2017, detecting 9+ attack categories (DDoS, PortScan, Brute Force, Web Attacks, Botnet, Infiltration, Heartbleed, and more)
-* 📡 **Two monitoring modes** — live packet capture (via Scapy) or CSV replay for repeatable demos
-* ⚡ **Real-time alerts** — pushed to the app instantly over WebSocket as traffic is classified
-* 📊 **Live stats dashboard** — total alerts, critical/warning counts, model status, at a glance
-* 🔍 **Alert history & filtering** — browse past detections, filter by severity
-* 🔐 **JWT-based authentication** — secured API access
-* 🚦 **Signature-based rules** — catches obvious patterns (port scans, SYN floods) alongside the ML model
-* 🧠 **Explainable alerts** — each ML alert lists the flow features that drove it, shown in the app
-* 📈 **Honest evaluation** — scored on held-out CICIDS2017 and on an unseen dataset (CSE-CIC-IDS2018), with a reproducible pipeline
+| | Held-out CICIDS2017 | CSE-CIC-IDS2018 (never trained on) |
+|---|---|---|
+| Flows tested | 565,548 | 16,137,169 |
+| Attack flows caught | **98.0%** | **14.4%** |
+| Benign flows wrongly flagged | 0.92% | 0.045% |
+| Alerts that are real attacks | 96.3% | 98.5% |
 
-## 🔧 Tech Stack
+The second column matters as much as the first. The model recognises attacks as they looked on the network it learned from, and most of that does not carry over to a different network. A high score on one dataset says little about a real deployment.
 
-**Frontend**
-* **Flutter** — cross-platform mobile dashboard
-* **Provider** — state management
-* **fl_chart** — live stats visualization
-* **web_socket_channel** — real-time alert streaming
+Live capture was also tested in an isolated lab. An `nmap` scan and an `hping3` flood were both detected, and 40 ordinary HTTP requests raised no alerts.
 
-**Backend**
-* **FastAPI** — REST API + WebSocket server
-* **Scapy** — live packet capture
-* **SQLAlchemy + SQLite** — alert persistence
-* **python-jose / passlib** — JWT auth
+Per-class numbers, method and steps to reproduce: [`ml_training/reports/RESULTS.md`](ml_training/reports/RESULTS.md).
 
-**Machine Learning**
-* **scikit-learn** (Random Forest Classifier)
-* **pandas / numpy** — data preprocessing
-* Trained on **CICIDS2017** (Canadian Institute for Cybersecurity, UNB)
+## How it works
 
----
+```mermaid
+flowchart LR
+    A[Live packets] --> B[Flow builder<br>49 features]
+    A --> C[Signature rules]
+    R[CICIDS2017 replay] --> D[Random Forest]
+    B --> D
+    D --> E[Alerts and reasons]
+    C --> E
+    E --> F[(SQLite)]
+    E -->|WebSocket| G[Flutter app]
+    F -->|REST API| G
+```
 
-## 🏁 Getting Started
+- The model uses only the 49 features that live capture can compute from packets, so it sees the same inputs in training and in use.
+- Destination port and initial TCP window size are left out, because they identify the lab rather than the attack.
+- Most attack types have their own alert threshold, chosen on validation data. This keeps rare types such as Bot from producing mostly false alarms.
 
-Full setup instructions — including backend setup, training the ML model on CICIDS2017, and running the Flutter app on an Android emulator — are in [`SHIELDX_SETUP_GUIDE.md`](./SHIELDX_SETUP_GUIDE.md).
+| Part | Built with |
+|---|---|
+| App | Flutter, Provider, fl_chart, web_socket_channel |
+| Backend | FastAPI, Scapy, SQLAlchemy, SQLite, JWT login |
+| Model | scikit-learn, pandas, NumPy |
+| Delivery | Docker, GitHub Actions |
 
-Quick version:
+## Run it
+
+You need Python 3.12, Flutter, an Android emulator, and the eight CICIDS2017 "MachineLearningCSV" files from the [Canadian Institute for Cybersecurity](https://www.unb.ca/cic/datasets/ids-2017.html).
+
+**1. Train the model.** Put the CSV files in `ml_training/data/`, then run this from the repository root:
+
 ```bash
-# Backend
-cd backend
-python3.12 -m venv venv && source venv/bin/activate
-pip install -r requirements.txt
-uvicorn main:app --reload --host 0.0.0.0 --port 8000
+python3.12 -m venv backend/venv
+source backend/venv/bin/activate
+pip install -r backend/requirements.txt -r ml_training/requirements.txt
+python ml_training/train_model.py
+```
 
-# Frontend
+**2. Start the backend:**
+
+```bash
+cd backend
+uvicorn main:app --host 0.0.0.0 --port 8000
+```
+
+**3. Start the app** in a second terminal, from the repository root:
+
+```bash
 flutter pub get
 flutter run
 ```
 
-**Default login:** `admin` / `changeme123` (override with the `IDS_PASSWORD` environment variable)
+Log in with `admin` / `changeme123`. Set the `IDS_PASSWORD` environment variable before starting the backend to change the password.
 
----
+**4. Replay a DDoS attack** in a third terminal, from the repository root:
 
-## ⚠️ Known Limitations
+```bash
+F=ml_training/data/Friday-WorkingHours-Afternoon-DDos.pcap_ISCX.csv
+(head -1 $F; grep DDoS $F | head -2000) > /tmp/ddos.csv
+./attack.sh start /tmp/ddos.csv 2
+./attack.sh stop    # when you are done
+```
 
-* **Generalisation.** Recall is 98% on the network it trained on but 14% on an unseen one (see RESULTS.md). The model recognises attacks as they looked in CICIDS2017, not attacks in general. This is the honest limitation to discuss, not hide.
-* Live packet capture requires root and a real interface — use **replay mode** or `ml_training/lab_demo.sh` to demo without one.
-* Rare classes (Heartbleed, Infiltration) have very few training samples, which limits their recall.
-* Live capture rebuilds flow features from scratch (`backend/capture/flow_features.py`); they approximate CICFlowMeter but are not identical.
-* Single demo account, meant for a project demo, not production.
+`attack.sh` logs in with the default password, so edit it if you changed yours.
+
+For live capture, Docker and pointing the app at another address, see [`SHIELDX_SETUP_GUIDE.md`](SHIELDX_SETUP_GUIDE.md).
+
+## Tests
+
+```bash
+(cd backend && pip install pytest && pytest)
+flutter test
+```
+
+GitHub Actions runs both, plus linting, on every push to `main` and every pull request.
+
+## Limitations
+
+- Detection drops sharply on networks unlike the training one, as the results show.
+- Infiltration and Heartbleed have only 7 and 2 test flows, so their scores say little.
+- Only about 43% of Bot flows and 53% of SSH-Patator flows are caught on the held-out data.
+- Live capture needs root access. Its flow features approximate CICFlowMeter's and are not identical.
+- There is one demo account and the default settings are not safe for production.
+
+## Author
+
+**Nithish Kumar K** · [GitHub](https://github.com/nithish25kumar)
+
+Final-year project in network security and machine learning.

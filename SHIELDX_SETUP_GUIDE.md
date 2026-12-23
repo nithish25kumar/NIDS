@@ -68,7 +68,11 @@ Default login: `admin` / `changeme123` (or whatever you set `IDS_PASSWORD` to).
 **Replay a captured attack** (no root needed):
 
 ```bash
-./attack.sh start ml_training/data/Friday-WorkingHours-Afternoon-DDos.pcap_ISCX.csv 20
+# Keep only the attack rows, so alerts start straight away.
+# Use an absolute path: the backend opens the file, not this script.
+F=ml_training/data/Friday-WorkingHours-Afternoon-DDos.pcap_ISCX.csv
+(head -1 $F; grep DDoS $F | head -2000) > /tmp/ddos.csv
+./attack.sh start /tmp/ddos.csv 2
 ./attack.sh stop
 ```
 
