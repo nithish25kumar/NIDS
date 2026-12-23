@@ -50,6 +50,8 @@ class DetectionEngine:
         Classifies flows (feature dicts with a "_meta" entry) and raises alerts.
         Returns every prediction. Without `now`, repeated alerts are all kept.
         """
+        if not self.ml.ready:
+            return []  # no trained model yet: only the signature rules run
         predictions = self.ml.predict_batch(flows)
         for flow, prediction in zip(flows, predictions, strict=True):
             if not prediction["is_attack"]:

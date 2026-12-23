@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../services/ids_state.dart';
-import 'dashboard_screen.dart';
+import '../theme.dart';
+import '../widgets/brand_mark.dart';
 import 'alerts_screen.dart';
+import 'dashboard_screen.dart';
 import 'login_screen.dart';
 
 class DashboardShell extends StatefulWidget {
@@ -14,60 +16,128 @@ class DashboardShell extends StatefulWidget {
 }
 
 class _DashboardShellState extends State<DashboardShell> {
-  int _index = 0;
+  static const _tabs = [
+    (label: 'Dashboard', icon: Icons.space_dashboard_outlined, selected: Icons.space_dashboard_rounded),
+    (label: 'Alerts', icon: Icons.notifications_outlined, selected: Icons.notifications_rounded),
+  ];
 
-  final _titles = ['Dashboard', 'Alerts'];
+  int _index = 0;
 
   @override
   void initState() {
     super.initState();
-    context.read<IdsState>().refreshAll();
+    // After the first frame: refreshAll notifies listeners straight away.
+    final state = context.read<IdsState>();
+    WidgetsBinding.instance.addPostFrameCallback((_) => state.refreshAll());
+  }
+
+  void _select(int i) => setState(() => _index = i);
+
+  Future<void> _logout() async {
+    await context.read<IdsState>().api.logout();
+    if (!mounted) return;
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(builder: (_) => const LoginScreen()),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final state = context.watch<IdsState>();
+    final theme = Theme.of(context);
+    final wide = MediaQuery.sizeOf(context).width >= kWideLayout;
+
+    final screens = IndexedStack(
+      index: _index,
+      children: [
+        DashboardScreen(onSeeAllAlerts: () => _select(1)),
+        const AlertsScreen(),
+      ],
+    );
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(_titles[_index]),
+        title: Row(
+          children: [
+            const BrandMark(),
+            const SizedBox(width: 10),
+            Text(_tabs[_index].label, style: theme.textTheme.titleLarge),
+          ],
+        ),
         actions: [
-          if (state.monitoringActive)
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 12),
-              child: Center(
-                child: Row(
-                  children: [
-                    Icon(Icons.circle, color: Colors.greenAccent, size: 10),
-                    SizedBox(width: 6),
-                    Text('LIVE'),
-                  ],
-                ),
-              ),
-            ),
+          if (state.monitoringActive && state.error == null) const _LiveBadge(),
           IconButton(
-            icon: const Icon(Icons.logout),
-            onPressed: () async {
-              await state.api.logout();
-              if (context.mounted) {
-                Navigator.of(context).pushReplacement(
-                  MaterialPageRoute(builder: (_) => const LoginScreen()),
-                );
-              }
-            },
+            icon: const Icon(Icons.refresh_rounded),
+            tooltip: 'Refresh',
+            onPressed: state.refreshAll,
           ),
+          IconButton(
+            icon: const Icon(Icons.logout_rounded),
+            tooltip: 'Sign out',
+            onPressed: _logout,
+          ),
+          const SizedBox(width: 4),
         ],
       ),
-      body: IndexedStack(
-        index: _index,
-        children: const [DashboardScreen(), AlertsScreen()],
-      ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _index,
-        onDestinationSelected: (i) => setState(() => _index = i),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.dashboard_outlined), label: 'Dashboard'),
-          NavigationDestination(icon: Icon(Icons.notifications_outlined), label: 'Alerts'),
+      body: wide
+          ? Row(
+              children: [
+                NavigationRail(
+                  selectedIndex: _index,
+                  onDestinationSelected: _select,
+                  labelType: NavigationRailLabelType.all,
+                  destinations: [
+                    for (final t in _tabs)
+                      NavigationRailDestination(
+                        icon: Icon(t.icon),
+                        selectedIcon: Icon(t.selected),
+                        label: Text(t.label),
+                      ),
+                  ],
+                ),
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 1100),
+                      child: screens,
+                    ),
+                  ),
+                ),
+              ],
+            )
+          : screens,
+      bottomNavigationBar: wide
+          ? null
+          : NavigationBar(
+              selectedIndex: _index,
+              onDestinationSelected: _select,
+              destinations: [
+                for (final t in _tabs)
+                  NavigationDestination(
+                    icon: Icon(t.icon),
+                    selectedIcon: Icon(t.selected),
+                    label: t.label,
+                  ),
+              ],
+            ),
+    );
+  }
+}
+
+class _LiveBadge extends StatelessWidget {
+  const _LiveBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(right: 4),
+      child: Row(
+        children: [
+          Icon(Icons.circle, size: 9, color: theme.colorScheme.primary),
+          const SizedBox(width: 6),
+          Text('Live', style: theme.textTheme.titleSmall),
         ],
       ),
     );

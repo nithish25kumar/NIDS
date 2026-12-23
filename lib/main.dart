@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'services/ids_state.dart';
 import 'screens/login_screen.dart';
 import 'screens/dashboard_shell.dart';
+import 'theme.dart';
 
 void main() {
   runApp(const NetworkIdsApp());
@@ -19,15 +20,8 @@ class NetworkIdsApp extends StatelessWidget {
       child: MaterialApp(
         title: 'ShieldX',
         debugShowCheckedModeBanner: false,
-        theme: ThemeData(
-          colorSchemeSeed: Colors.indigo,
-          useMaterial3: true,
-        ),
-        darkTheme: ThemeData(
-          colorSchemeSeed: Colors.indigo,
-          brightness: Brightness.dark,
-          useMaterial3: true,
-        ),
+        theme: buildTheme(Brightness.light),
+        darkTheme: buildTheme(Brightness.dark),
         home: const _AuthGate(),
       ),
     );

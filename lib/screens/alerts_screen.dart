@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../models/alert.dart';
 import '../services/ids_state.dart';
+import '../theme.dart';
+import '../widgets/alert_detail_sheet.dart';
 import '../widgets/alert_tile.dart';
 
 class AlertsScreen extends StatefulWidget {
@@ -24,381 +25,142 @@ class _AlertsScreenState extends State<AlertsScreen> {
     super.dispose();
   }
 
+  void _clearSearch() {
+    _searchController.clear();
+    setState(() => _searchQuery = '');
+  }
+
+  void _clearAll() {
+    _filter = null;
+    _clearSearch();
+  }
+
+  bool _matches(IdsAlert a) {
+    if (_filter != null && a.severity != _filter) return false;
+    final q = _searchQuery.toLowerCase();
+    return q.isEmpty ||
+        a.ruleOrLabel.toLowerCase().contains(q) ||
+        a.sourceIp.toLowerCase().contains(q) ||
+        a.destinationIp.toLowerCase().contains(q) ||
+        (a.protocol?.toLowerCase().contains(q) ?? false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final state = context.watch<IdsState>();
+    final alerts = state.alerts;
+    final shown = alerts.where(_matches).toList();
+    int count(Severity s) => alerts.where((a) => a.severity == s).length;
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: TextField(
+            controller: _searchController,
+            onChanged: (v) => setState(() => _searchQuery = v.trim()),
+            decoration: InputDecoration(
+              hintText: 'Search IP, attack or protocol',
+              prefixIcon: const Icon(Icons.search_rounded),
+              suffixIcon: _searchQuery.isEmpty
+                  ? null
+                  : IconButton(
+                      icon: const Icon(Icons.close_rounded),
+                      tooltip: 'Clear search',
+                      onPressed: _clearSearch,
+                    ),
+              contentPadding: EdgeInsets.zero,
+            ),
+          ),
+        ),
+        SizedBox(
+          height: 60,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            children: [
+              _FilterChip(
+                label: 'All',
+                count: alerts.length,
+                selected: _filter == null,
+                onTap: () => setState(() => _filter = null),
+              ),
+              for (final s in Severity.values.reversed)
+                _FilterChip(
+                  label: severityLabel(s),
+                  count: count(s),
+                  icon: Icon(severityIcon(s), size: 16, color: severityColor(context, s)),
+                  selected: _filter == s,
+                  onTap: () => setState(() => _filter = s),
+                ),
+            ],
+          ),
+        ),
+        const Divider(),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: state.refreshAll,
+            child: shown.isEmpty
+                ? _Empty(
+                    error: alerts.isEmpty ? state.error : null,
+                    filtered: alerts.isNotEmpty,
+                    onClear: _clearAll,
+                  )
+                : ColoredBox(
+                    color: scheme.surfaceContainerLow,
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: ListView.separated(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        itemCount: shown.length,
+                        separatorBuilder: (_, __) => const Divider(),
+                        itemBuilder: (context, i) => AlertTile(
+                          alert: shown[i],
+                          onTap: () => showAlertDetail(context, shown[i]),
+                        ),
+                      ),
+                    ),
+                  ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _Empty extends StatelessWidget {
+  final String? error;
+  final bool filtered;
+  final VoidCallback onClear;
+  const _Empty({required this.error, required this.filtered, required this.onClear});
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final state = context.watch<IdsState>();
+    final (title, detail) = error != null
+        ? ('Can\'t load alerts', error!)
+        : filtered
+            ? ('No matching alerts', 'Nothing in the latest alerts matches this search and filter.')
+            : ('No alerts yet', 'Detected threats will be listed here while the sensor is on.');
 
-    final filteredAlerts = state.alerts.where((a) {
-      if (_filter != null && a.severity != _filter) return false;
-      if (_searchQuery.isNotEmpty) {
-        final q = _searchQuery.toLowerCase();
-        final matchesRule = a.ruleOrLabel.toLowerCase().contains(q);
-        final matchesSrc = a.sourceIp.toLowerCase().contains(q);
-        final matchesDst = a.destinationIp.toLowerCase().contains(q);
-        final matchesProto = a.protocol?.toLowerCase().contains(q) ?? false;
-        return matchesRule || matchesSrc || matchesDst || matchesProto;
-      }
-      return true;
-    }).toList();
-
-    final criticalCount = state.alerts.where((a) => a.severity == Severity.critical).length;
-    final warningCount = state.alerts.where((a) => a.severity == Severity.warning).length;
-
-    return Scaffold(
-      backgroundColor: colorScheme.surfaceContainerLowest,
-      appBar: AppBar(
-        title: Text(
-          'Security Alerts',
-          style: theme.textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.bold,
-            letterSpacing: -0.2,
-          ),
+    // A scroll view, so pull to refresh still works when there is nothing to show.
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(32, 72, 32, 32),
+      children: [
+        Text(title, textAlign: TextAlign.center, style: theme.textTheme.titleMedium),
+        const SizedBox(height: 6),
+        Text(
+          detail,
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
         ),
-        backgroundColor: colorScheme.surface,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh_rounded),
-            tooltip: 'Refresh Feed',
-            onPressed: state.refreshAll,
-          ),
+        if (filtered) ...[
+          const SizedBox(height: 16),
+          Center(child: OutlinedButton(onPressed: onClear, child: const Text('Show all alerts'))),
         ],
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(112),
-          child: Column(
-            children: [
-              // Search Bar
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: SizedBox(
-                  height: 42,
-                  child: TextField(
-                    controller: _searchController,
-                    onChanged: (val) => setState(() => _searchQuery = val.trim()),
-                    style: theme.textTheme.bodyMedium,
-                    decoration: InputDecoration(
-                      hintText: 'Search IP, rule, protocol...',
-                      prefixIcon: const Icon(Icons.search, size: 20),
-                      suffixIcon: _searchQuery.isNotEmpty
-                          ? IconButton(
-                        icon: const Icon(Icons.clear, size: 18),
-                        onPressed: () {
-                          _searchController.clear();
-                          setState(() => _searchQuery = '');
-                        },
-                      )
-                          : null,
-                      filled: true,
-                      fillColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-                      contentPadding: EdgeInsets.zero,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide.none,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 10),
-              // Filter Chips
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Row(
-                  children: [
-                    _FilterChip(
-                      label: 'All',
-                      count: state.alerts.length,
-                      selected: _filter == null,
-                      onTap: () => setState(() => _filter = null),
-                    ),
-                    const SizedBox(width: 8),
-                    _FilterChip(
-                      label: 'Critical',
-                      count: criticalCount,
-                      color: severityColor(Severity.critical),
-                      selected: _filter == Severity.critical,
-                      onTap: () => setState(() => _filter = Severity.critical),
-                    ),
-                    const SizedBox(width: 8),
-                    _FilterChip(
-                      label: 'Warning',
-                      count: warningCount,
-                      color: severityColor(Severity.warning),
-                      selected: _filter == Severity.warning,
-                      onTap: () => setState(() => _filter = Severity.warning),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 10),
-            ],
-          ),
-        ),
-      ),
-      body: RefreshIndicator(
-        onRefresh: state.refreshAll,
-        child: filteredAlerts.isEmpty
-            ? Center(
-          child: Padding(
-            padding: const EdgeInsets.all(32),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(
-                  _searchQuery.isNotEmpty ? Icons.search_off_rounded : Icons.shield_outlined,
-                  size: 54,
-                  color: colorScheme.outline.withValues(alpha: 0.4),
-                ),
-                const SizedBox(height: 14),
-                Text(
-                  _searchQuery.isNotEmpty ? 'No Matching Alerts' : 'No Alerts Present',
-                  style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  _searchQuery.isNotEmpty
-                      ? 'No logged events match "$_searchQuery".'
-                      : 'Sensor reports zero active anomalies on monitored interfaces.',
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        )
-            : ListView.builder(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          itemCount: filteredAlerts.length,
-          itemBuilder: (context, i) {
-            final alert = filteredAlerts[i];
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Material(
-                color: colorScheme.surface,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  side: BorderSide(color: colorScheme.outlineVariant.withValues(alpha: 0.4)),
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: InkWell(
-                  onTap: () => _showDetail(context, alert),
-                  child: AlertTile(alert: alert),
-                ),
-              ),
-            );
-          },
-        ),
-      ),
-    );
-  }
-
-  void _showDetail(BuildContext context, IdsAlert alert) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final sevColor = severityColor(alert.severity);
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: colorScheme.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (modalCtx) => DraggableScrollableSheet(
-        initialChildSize: 0.65,
-        minChildSize: 0.4,
-        maxChildSize: 0.92,
-        expand: false,
-        builder: (_, scrollController) => ListView(
-          controller: scrollController,
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-          children: [
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: colorScheme.outlineVariant,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
-            const SizedBox(height: 18),
-
-            // Header with badge
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: sevColor.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: sevColor.withValues(alpha: 0.3)),
-                  ),
-                  child: Text(
-                    alert.severity.name.toUpperCase(),
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: sevColor,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 0.5,
-                    ),
-                  ),
-                ),
-                const Spacer(),
-                IconButton(
-                  icon: const Icon(Icons.copy_rounded, size: 20),
-                  tooltip: 'Copy Payload Info',
-                  onPressed: () {
-                    Clipboard.setData(ClipboardData(
-                      text: '${alert.ruleOrLabel}\n'
-                          '${alert.sourceIp}:${alert.sourcePort ?? ''} -> ${alert.destinationIp}:${alert.destinationPort ?? ''}\n'
-                          'Proto: ${alert.protocol ?? '-'}\nTime: ${alert.timestamp}',
-                    ));
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Alert summary copied to clipboard'),
-                        behavior: SnackBarBehavior.floating,
-                      ),
-                    );
-                  },
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-
-            Text(
-              alert.ruleOrLabel,
-              style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 16),
-
-            // Network Flow Visualizer Card
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: colorScheme.surfaceContainerLowest,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.4)),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('SOURCE', style: theme.textTheme.labelSmall?.copyWith(color: colorScheme.outline)),
-                        const SizedBox(height: 2),
-                        Text(
-                          alert.sourceIp,
-                          style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
-                        ),
-                        if (alert.sourcePort != null)
-                          Text('Port ${alert.sourcePort}', style: theme.textTheme.bodySmall?.copyWith(color: colorScheme.outline)),
-                      ],
-                    ),
-                  ),
-                  Icon(Icons.arrow_forward_rounded, color: colorScheme.outline, size: 20),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text('DESTINATION', style: theme.textTheme.labelSmall?.copyWith(color: colorScheme.outline)),
-                        const SizedBox(height: 2),
-                        Text(
-                          alert.destinationIp,
-                          style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
-                        ),
-                        if (alert.destinationPort != null)
-                          Text('Port ${alert.destinationPort}', style: theme.textTheme.bodySmall?.copyWith(color: colorScheme.outline)),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 20),
-            Text('Telemetry Metadata', style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold)),
-            const SizedBox(height: 8),
-
-            _detailRow(context, 'Detection Engine', alert.detectionType),
-            _detailRow(context, 'Transport Protocol', alert.protocol ?? 'N/A'),
-            if (alert.confidence != null)
-              _detailRow(
-                context,
-                'Model Confidence',
-                '${(alert.confidence! * 100).toStringAsFixed(1)}%',
-              ),
-            _detailRow(context, 'Timestamp', alert.timestamp.toLocal().toString()),
-
-            if (alert.description != null) ...[
-              const SizedBox(height: 16),
-              Text('Description & Context', style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold)),
-              const SizedBox(height: 8),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Text(
-                  alert.description!,
-                  style: theme.textTheme.bodyMedium?.copyWith(height: 1.4),
-                ),
-              ),
-            ],
-            if (alert.reasons.isNotEmpty) ...[
-              const SizedBox(height: 20),
-              Text('Why This Fired', style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold)),
-              const SizedBox(height: 4),
-              Text(
-                'Signals that most pushed the model towards this classification.',
-                style: theme.textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
-              ),
-              const SizedBox(height: 10),
-              ...alert.reasons.map((r) => _ReasonBar(reason: r, color: sevColor)),
-            ],
-            const SizedBox(height: 24),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _detailRow(BuildContext context, String label, String value) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 140,
-            child: Text(
-              label,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ),
-          Expanded(
-            child: Text(
-              value,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ),
-        ],
-      ),
+      ],
     );
   }
 }
@@ -407,7 +169,7 @@ class _FilterChip extends StatelessWidget {
   final String label;
   final int count;
   final bool selected;
-  final Color? color;
+  final Widget? icon;
   final VoidCallback onTap;
 
   const _FilterChip({
@@ -415,102 +177,33 @@ class _FilterChip extends StatelessWidget {
     required this.count,
     required this.selected,
     required this.onTap,
-    this.color,
+    this.icon,
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final activeColor = color ?? theme.colorScheme.primary;
-
-    return FilterChip(
-      showCheckmark: false,
-      label: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(label),
-          const SizedBox(width: 6),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-            decoration: BoxDecoration(
-              color: selected
-                  ? activeColor.withValues(alpha: 0.2)
-                  : theme.colorScheme.surfaceContainerHighest,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Text(
-              '$count',
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.bold,
-                color: selected ? activeColor : theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ),
-        ],
-      ),
-      selected: selected,
-      onSelected: (_) => onTap(),
-      selectedColor: activeColor.withValues(alpha: 0.12),
-      side: BorderSide(
-        color: selected ? activeColor : theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
-      ),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      labelStyle: TextStyle(
-        color: selected ? activeColor : theme.colorScheme.onSurface,
-        fontWeight: selected ? FontWeight.bold : FontWeight.w500,
-      ),
-    );
-  }
-}
-
-class _ReasonBar extends StatelessWidget {
-  final AlertReason reason;
-  final Color color;
-
-  const _ReasonBar({required this.reason, required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final fraction = reason.contribution.clamp(0.0, 1.0);
+    final scheme = theme.colorScheme;
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+      padding: const EdgeInsets.only(right: 8),
+      child: Center(
+        child: FilterChip(
+          showCheckmark: false,
+          avatar: icon,
+          label: Text.rich(TextSpan(
+            text: '$label  ',
             children: [
-              Expanded(
-                child: Text(
-                  reason.label,
-                  style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
-                ),
-              ),
-              Text(
-                '${(reason.contribution * 100).toStringAsFixed(0)}%',
-                style: theme.textTheme.bodySmall?.copyWith(color: color, fontWeight: FontWeight.bold),
-              ),
+              TextSpan(text: '$count', style: kMono.copyWith(color: scheme.onSurfaceVariant)),
             ],
-          ),
-          const SizedBox(height: 4),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(3),
-            child: LinearProgressIndicator(
-              value: fraction,
-              minHeight: 6,
-              backgroundColor: colorScheme.surfaceContainerHighest,
-              valueColor: AlwaysStoppedAnimation(color),
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'This flow: ${reason.format(reason.value)}   ·   typical safe traffic: ${reason.format(reason.typicalBenign)}',
-            style: theme.textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
-          ),
-        ],
+          )),
+          selected: selected,
+          onSelected: (_) => onTap(),
+          backgroundColor: scheme.surfaceContainerLow,
+          selectedColor: scheme.primary.withValues(alpha: 0.16),
+          side: BorderSide(color: selected ? scheme.primary : scheme.outlineVariant),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        ),
       ),
     );
   }

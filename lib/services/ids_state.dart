@@ -5,6 +5,9 @@ import '../models/alert.dart';
 import 'api_service.dart';
 import 'websocket_service.dart';
 
+/// Drops Dart's "Exception: " prefix so the text can be shown to people.
+String readableError(Object e) => e.toString().replaceFirst('Exception: ', '');
+
 class IdsState extends ChangeNotifier {
   final ApiService api = ApiService();
   final WebSocketService _ws = WebSocketService();
@@ -14,6 +17,9 @@ class IdsState extends ChangeNotifier {
   Map<String, dynamic> stats = {};
   bool monitoringActive = false;
   bool loading = false;
+
+  /// True while a start or stop request is on its way to the backend.
+  bool switchingMonitoring = false;
   String? error;
 
   void startListening() {
@@ -35,7 +41,6 @@ class IdsState extends ChangeNotifier {
 
   Future<void> refreshAll() async {
     loading = true;
-    error = null;
     notifyListeners();
     try {
       final fetched = await api.fetchAlerts(limit: 100);
@@ -43,15 +48,19 @@ class IdsState extends ChangeNotifier {
       alerts = fetched;
       stats = fetchedStats;
       monitoringActive = fetchedStats['monitoring_active'] == true;
+      error = null;
     } catch (e) {
-      error = e.toString();
+      error = readableError(e);
     } finally {
       loading = false;
       notifyListeners();
     }
   }
 
-  Future<void> toggleMonitoring({String mode = 'live', String? csvPath}) async {
+  /// Starts or stops the sensor. Returns an error message, or null on success.
+  Future<String?> toggleMonitoring({String mode = 'live', String? csvPath}) async {
+    switchingMonitoring = true;
+    notifyListeners();
     try {
       if (monitoringActive) {
         await api.stopMonitoring();
@@ -59,9 +68,11 @@ class IdsState extends ChangeNotifier {
         await api.startMonitoring(mode: mode, csvPath: csvPath);
       }
       monitoringActive = !monitoringActive;
-      notifyListeners();
+      return null;
     } catch (e) {
-      error = e.toString();
+      return readableError(e);
+    } finally {
+      switchingMonitoring = false;
       notifyListeners();
     }
   }
