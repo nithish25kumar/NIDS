@@ -11,7 +11,6 @@ be able to explain every rule in one sentence, which is the whole point of
 signature-based detection versus the ML side.
 """
 
-import time
 from collections import defaultdict, deque
 
 import config

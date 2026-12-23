@@ -1,0 +1,49 @@
+CICIDS2017, held-out 20%
+========================
+Flows tested                    565,548
+Accuracy                        98.87%
+  always answering BENIGN       80.32%
+Macro F1 (classes count equally) 0.900
+Attack flows caught             98.02%
+Benign flows wrongly flagged    0.920%
+Alerts that are real attacks    96.31%
+
+class                  flows precision recall     f1  flagged as any attack
+BENIGN               454,237     0.995  0.991  0.993   0.009
+Bot                      391     0.889  0.432  0.582   0.432
+DDoS                  25,605     0.999  0.998  0.998   0.998
+DoS GoldenEye          2,059     0.997  0.986  0.992   0.987
+DoS Hulk              46,025     0.920  0.973  0.946   0.973
+DoS Slowhttptest       1,100     0.968  0.973  0.971   0.974
+DoS slowloris          1,159     0.998  0.996  0.997   0.996
+FTP-Patator            1,587     0.996  0.986  0.991   0.987
+Heartbleed                 2     1.000  1.000  1.000   1.000
+Infiltration               7     1.000  0.429  0.600   0.429
+PortScan              31,761     0.994  0.999  0.997   1.000
+SSH-Patator            1,180     1.000  0.525  0.689   0.525
+Web Attack               435     0.990  0.897  0.941   0.899
+
+CICIDS2017, held-out flows with no exact copy in training
+=========================================================
+Flows tested                    378,302
+Accuracy                        99.88%
+  always answering BENIGN       82.42%
+Macro F1 (classes count equally) 0.944
+Attack flows caught             99.54%
+Benign flows wrongly flagged    0.046%
+Alerts that are real attacks    99.79%
+
+class                  flows precision recall     f1  flagged as any attack
+BENIGN               311,794     0.999  1.000  0.999   0.000
+Bot                      246     0.889  0.687  0.775   0.687
+DDoS                  25,587     0.999  0.998  0.999   0.998
+DoS GoldenEye          2,048     0.998  0.989  0.993   0.990
+DoS Hulk              34,085     0.998  0.997  0.998   0.997
+DoS Slowhttptest       1,034     0.966  0.971  0.969   0.972
+DoS slowloris          1,055     0.998  0.995  0.997   0.995
+FTP-Patator            1,119     0.999  0.996  0.998   0.997
+Heartbleed                 2     1.000  1.000  1.000   1.000
+Infiltration               7     1.000  0.429  0.600   0.429
+PortScan                 299     0.993  0.950  0.971   0.983
+SSH-Patator              625     1.000  0.992  0.996   0.992
+Web Attack               401     0.990  0.973  0.981   0.975

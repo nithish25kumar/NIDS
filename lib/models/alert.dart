@@ -24,6 +24,7 @@ class IdsAlert {
   final Severity severity;
   final double? confidence;
   final String? description;
+  final List<AlertReason> reasons;
 
   IdsAlert({
     this.id,
@@ -38,6 +39,7 @@ class IdsAlert {
     required this.severity,
     this.confidence,
     this.description,
+    this.reasons = const [],
   });
 
   factory IdsAlert.fromJson(Map<String, dynamic> json) {
@@ -54,6 +56,44 @@ class IdsAlert {
       severity: severityFromString(json['severity']?.toString() ?? 'info'),
       confidence: (json['confidence'] is num) ? (json['confidence'] as num).toDouble() : null,
       description: json['description']?.toString(),
+      reasons: (json['reasons'] as List?)
+              ?.map((e) => AlertReason.fromJson(e as Map<String, dynamic>))
+              .toList() ??
+          const [],
     );
+  }
+}
+
+
+/// One "why did this fire?" line from the backend's explainer.
+class AlertReason {
+  final String label;
+  final String unit;
+  final double value;
+  final double typicalBenign;
+  final double contribution;
+
+  AlertReason({
+    required this.label,
+    required this.unit,
+    required this.value,
+    required this.typicalBenign,
+    required this.contribution,
+  });
+
+  factory AlertReason.fromJson(Map<String, dynamic> json) {
+    double num_(dynamic v) => (v is num) ? v.toDouble() : 0.0;
+    return AlertReason(
+      label: json['label']?.toString() ?? json['feature']?.toString() ?? 'Feature',
+      unit: json['unit']?.toString() ?? '',
+      value: num_(json['value']),
+      typicalBenign: num_(json['typical_benign']),
+      contribution: num_(json['contribution']),
+    );
+  }
+
+  String format(double v) {
+    final rounded = v.abs() >= 1000 ? v.toStringAsFixed(0) : v.toStringAsFixed(2);
+    return unit.isEmpty ? rounded : '$rounded $unit';
   }
 }

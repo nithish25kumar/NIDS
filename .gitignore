@@ -10,13 +10,17 @@ __pycache__/
 backend/db/*.db
 backend/db/*.sqlite3
 
-# Trained model artifacts (large binary files — see README for training steps)
+# Trained model artifacts (rebuilt from data — see SHIELDX_SETUP_GUIDE.md)
 backend/models/*.pkl
-ml_training/artifacts/*.pkl
-ml_training/artifacts/*.png
+backend/models/*.joblib
+ml_training/artifacts/
 
-# Dataset (large CSVs — not committed, see README)
+# Datasets (large CSVs — not committed, see SHIELDX_SETUP_GUIDE.md)
 ml_training/data/*.csv
+ml_training/data_2018/*.csv
+
+# Evaluation reports keep the .txt/.md/.png summaries but not raw JSON dumps
+ml_training/reports/*.json
 
 # ---------- Flutter / Dart / Pub ----------
 **/doc/api/
@@ -60,8 +64,3 @@ Thumbs.db
 .swiftpm/
 migrate_working_dir/
 
-#.vscode/backend/models/ids_model.pkl
-backend/models/*.pkl
-backend/models/ids_model.pkl
-backend/models/*.pkl
-backend/models/ids_model.pkl

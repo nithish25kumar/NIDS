@@ -17,7 +17,7 @@ class IdsState extends ChangeNotifier {
   String? error;
 
   void startListening() {
-    _ws.connect();
+    _ws.connect();  // async; fire and forget
     _ws.alertStream.listen((alert) {
       alerts.insert(0, alert);
       if (alerts.length > 500) alerts.removeLast(); // cap in-memory list
