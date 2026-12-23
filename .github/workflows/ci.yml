@@ -31,7 +31,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
         with:
+          # Pin to the version the project targets (pubspec: Flutter >= 3.29).
+          # Later channels deprecate package:flutter/material.dart itself,
+          # which would turn harmless info lints into analyze failures.
+          flutter-version: "3.29.0"
           channel: stable
       - run: flutter pub get
-      - run: flutter analyze
+      # Real errors fail the build; style infos (print, withOpacity) do not.
+      - run: flutter analyze --no-fatal-infos
       - run: flutter test
